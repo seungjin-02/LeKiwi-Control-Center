@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="532" viewBox="0 0 1200 532" role="img" aria-labelledby="title desc">
+<title id="title">Calibration and recovery</title>
+<desc id="desc">The controller coordinates motor EEPROM and a durable per-robot calibration file</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/></marker></defs>
+<rect width="1200" height="532" rx="18" fill="#f7fafc"/>
+<g font-family="Inter, Segoe UI, Arial, sans-serif">
+<text x="34" y="43" font-size="30" font-weight="700" fill="#14283d" text-anchor="start">Calibration and recovery</text>
+<text x="35" y="70" font-size="16" font-weight="400" fill="#526b80" text-anchor="start">The controller coordinates motor EEPROM and a durable per-robot calibration file</text>
+<rect x="34" y="143" width="188" height="112" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="45" y="156" width="4" height="86" rx="2" fill="#a56312"/>
+<text x="58" y="170" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Snapshot</text>
+<text x="58" y="193" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Torque OFF</text>
+<text x="58" y="213" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Save .restore</text>
+<text x="128.0" y="122" font-size="15" font-weight="700" fill="#a56312" text-anchor="middle">01</text>
+<rect x="270" y="143" width="188" height="112" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="281" y="156" width="4" height="86" rx="2" fill="#a56312"/>
+<text x="294" y="170" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Center</text>
+<text x="294" y="193" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Set homing</text>
+<text x="294" y="213" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">offsets</text>
+<text x="364.0" y="122" font-size="15" font-weight="700" fill="#a56312" text-anchor="middle">02</text>
+<rect x="506" y="143" width="188" height="112" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="517" y="156" width="4" height="86" rx="2" fill="#a56312"/>
+<text x="530" y="170" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Range</text>
+<text x="530" y="193" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Sample min / max</text>
+<text x="530" y="213" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Encoder ticks</text>
+<text x="600.0" y="122" font-size="15" font-weight="700" fill="#a56312" text-anchor="middle">03</text>
+<rect x="742" y="143" width="188" height="112" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="753" y="156" width="4" height="86" rx="2" fill="#a56312"/>
+<text x="766" y="170" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Persist</text>
+<text x="766" y="193" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Write EEPROM</text>
+<text x="766" y="213" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Atomic JSON replace</text>
+<text x="836.0" y="122" font-size="15" font-weight="700" fill="#a56312" text-anchor="middle">04</text>
+<rect x="978" y="143" width="188" height="112" rx="10" fill="#fff" stroke="#087b70" stroke-width="1.4"/>
+<rect x="989" y="156" width="4" height="86" rx="2" fill="#087b70"/>
+<text x="1002" y="170" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Compare</text>
+<text x="1002" y="193" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Readback match</text>
+<text x="1002" y="213" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Remove .restore</text>
+<text x="1072.0" y="122" font-size="15" font-weight="700" fill="#087b70" text-anchor="middle">05</text>
+<path d="M 222 198 L 270 198" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M 458 198 L 506 198" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M 694 198 L 742 198" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M 930 198 L 978 198" fill="none" stroke="#087b70" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="34" y="315" width="1132" height="165" rx="12" fill="#fff6e8" stroke="#e4ba77" stroke-width="1.5"/>
+<text x="54" y="345" font-size="19" font-weight="700" fill="#a56312" text-anchor="start">Recovery path</text>
+<rect x="54" y="365" width="320" height="92" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="65" y="378" width="4" height="66" rx="2" fill="#a56312"/>
+<text x="78" y="392" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Cancel / write error</text>
+<text x="78" y="415" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Restore saved motor configuration</text>
+<text x="78" y="435" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Compare restored values</text>
+<rect x="442" y="365" width="320" height="92" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="453" y="378" width="4" height="66" rx="2" fill="#a56312"/>
+<text x="466" y="392" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Readback mismatch</text>
+<text x="466" y="415" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Retain .restore marker</text>
+<text x="466" y="435" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Refuse arm activation</text>
+<rect x="830" y="365" width="316" height="92" rx="10" fill="#fff" stroke="#a56312" stroke-width="1.4"/>
+<rect x="841" y="378" width="4" height="66" rx="2" fill="#a56312"/>
+<text x="854" y="392" font-size="18" font-weight="700" fill="#14283d" text-anchor="start">Next explicit recovery</text>
+<text x="854" y="415" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Restore snapshot before calibration</text>
+<text x="854" y="435" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Reconcile file and motor values</text>
+<path d="M 374 411 L 442 411" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="408" y="397" font-size="10" font-weight="600" fill="#a56312" text-anchor="middle">if mismatch</text>
+<path d="M 762 411 L 830 411" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M 364 255 L 364 298 L 214 298 L 214 365" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="290" y="288" font-size="12" font-weight="600" fill="#a56312" text-anchor="middle">cancel / error</text>
+<path d="M 1072 255 L 1072 298 L 602 298 L 602 365" fill="none" stroke="#a56312" stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="837" y="288" font-size="12" font-weight="600" fill="#a56312" text-anchor="middle">mismatch</text>
+<text x="35" y="509" font-size="15" font-weight="600" fill="#526b80" text-anchor="start">Commit boundary: remove the recovery marker only after EEPROM and the saved calibration agree.</text>
+</g>
+</svg>

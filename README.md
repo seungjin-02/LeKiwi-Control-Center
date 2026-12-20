@@ -1,134 +1,81 @@
 # LeKiwi Control Center
 
-**스마트폰에서 이동로봇과 로봇팔을 제어하는 Raspberry Pi 기반 로봇 제어 서버**
+**Raspberry Pi 모바일 로봇 제어 서버**
 
-LeKiwi의 3륜 옴니휠 모바일 베이스와 SO-101(5축 관절 + 그리퍼)을 하나의 모바일 웹 인터페이스로 제어한다. 라즈베리파이가 Wi-Fi AP를 통해 사용자 입력을 수신하고, 실측 관절 위치와 보정값으로 모터 명령을 생성한다. Physical Labs의 팔로워 캘리브레이션과 관절 조그 방식을 기반으로 모바일 제어권 관리, 제어 루프, 모터 통합 및 운영 진단을 구현했다.
+LeKiwi의 3륜 옴니휠 베이스와 SO-101 로봇팔을 스마트폰에서 제어한다. 서버가 세션 제어권, 조작 모드, 모터 피드백 및 캘리브레이션 상태를 관리하며, Wi-Fi AP와 시리얼 버스 간 제어 경계를 제공한다.
 
-`Python 3.11+` · `JavaScript` · `WebSocket` · `LeRobot 0.6.0` · `Feetech` · `Linux / Raspberry Pi`
+`Python` · `JavaScript` · `WebSocket` · `Linux` · `LeRobot 0.6.0` · `Feetech`
 
-## 1. 프로젝트 목적
+![LeKiwi system architecture](docs/diagrams/system-architecture.svg)
 
-스마트폰은 입력과 상태 표시를 담당하고, 로봇의 실제 제어는 Raspberry Pi에서 수행한다. 이동체와 로봇팔은 서로 다른 모터 동작 모드 및 제어 조건을 사용하므로, 하나의 제어 서버가 조작 모드와 토크, 보정 상태, 장치 접근 권한을 일관되게 관리한다.
+## Project Scope
 
-| 설계 문제 | 구현 |
+Physical Labs의 기존 팔로워 캘리브레이션과 관절 조그 기반으로 모바일 제어 경로를 통합했다. 모터 드라이버는 LeRobot을 사용하며, 제어센터는 웹 입력 처리, 세션과 제어 상태, 장치 어댑터, 자동 복귀 및 Raspberry Pi 서비스 운영을 담당한다.
+
+| 설계 문제 | 구현한 해결 방식 |
 |---|---|
-| 여러 클라이언트의 조작 충돌 | 단일 WebSocket 제어권과 모터 버스 직렬화 |
-| 네트워크 지연·단절 이후의 지속 이동 | 명령 유효기간, 입력 watchdog, 세션 timeout |
-| 팔의 실제 위치와 목표 위치 간 오차 | 실측 위치 기반 관절 조그와 추종 지연 감지 |
-| 보정 중 전원·통신 장애 | 모터 보정 스냅샷, 복구 표시 파일, 원자적 JSON 저장 |
+| 중복 제어권과 동시 시리얼 접근 | 단일 세션 소유권, 공통 `RLock`, 포트 독점 |
+| 통신 지연 이후 남아 있는 모터 목표 | 타임스탬프 검사, 수동 입력 watchdog, 세션 만료 |
+| 서버 목표와 실제 관절 위치의 차이 | 실측 위치 기반 조그, 속도 레지스터 readback, 추종 지연 감지 |
+| EEPROM과 보정 파일의 부분 저장 실패 | 복구 스냅샷, 원자적 JSON 교체, 저장 후 대조 |
 
-## 2. System Architecture
+## Control Design
 
-```mermaid
-flowchart TB
-    subgraph Mobile[Smartphone · Web Browser]
-        direction LR
-        UI[Control UI<br/>Drive · Arm · Calibration · Diagnostics]
-        Client[Input Mapping<br/>WebSocket Client]
-        UI <--> Client
-    end
+### 1. Exclusive ownership and command lifecycle
 
-    subgraph Pi[Raspberry Pi · Python Process]
-        direction TB
-        Transport[HTTP UI / WebSocket Session<br/>server.py]
-        Controller[Control State Machine<br/>controller.py]
-        Loop[Control Worker<br/>Watchdog · Feedback JOG]
-        Base[Omniwheel Kinematics<br/>wheels.py]
-        Arm[Joint JOG & Bounds<br/>joint_jog.py · motion.py]
-        Device[Hardware Adapter<br/>device.py]
-        Calibration[Calibration Session<br/>calibration.py]
-        Health[Idle Diagnostics<br/>health.py]
-        Files[(Robot Calibration<br/>JSON · Restore Snapshot)]
-        Journal[(systemd Journal)]
-        Transport <-->|Commands / State| Controller
-        Controller <-->|Shared RLock| Loop
-        Loop --> Base
-        Loop --> Arm
-        Base --> Device
-        Arm --> Device
-        Controller --> Device
-        Device --> Calibration
-        Calibration <--> Files
-        Controller --> Health
-        Health -->|Register reads| Device
-        Health --> Journal
-    end
+![Command lifecycle and expiration policy](docs/diagrams/control-flow.svg)
 
-    subgraph Robot[LeKiwi Hardware]
-        direction LR
-        Bus[Feetech Serial Bus]
-        Motors1[IDs 1–6<br/>SO-101 Arm + Gripper]
-        Motors2[IDs 7–9<br/>Omniwheels]
-        Bus <--> Motors1
-        Bus <--> Motors2
-    end
-    Client <-->|Wi-Fi AP · HTTP / WS :8080| Transport
-    Device <-->|LeRobot Motor API| Bus
-```
+WebSocket은 서버의 최신 `stamp`를 기준으로 명령을 수락한다. 네트워크 송수신과 모터 제어 루프를 분리하고, 상태 변경과 시리얼 I/O는 공유 잠금 아래 직렬화한다. 따라서 다른 클라이언트가 제어 중인 모터 명령을 덮어쓰는 경로를 제한할 수 있다.
 
-**제어권의 중심은 서버의 [`Controller`](src/lekiwi_control_center/controller.py)다.** 브라우저는 조이스틱·슬라이더 입력을 명령으로 변환하고, 서버는 명령의 시간과 현재 모드를 확인한다. 제어 스레드는 실측 위치를 읽어 모터 목표를 계산하며, [`Pi` 하드웨어 어댑터](src/lekiwi_control_center/device.py)를 통해 Feetech 레지스터를 읽고 쓴다. 세션과 제어 스레드의 버스 접근은 동일한 `RLock` 아래에서 수행한다.
+수동 입력이 250ms 동안 갱신되지 않으면 활성 목표를 제거한다. 베이스는 속도 0으로 정지시키고, 팔은 움직이던 관절의 실측 위치를 목표로 유지한다. 세션 유휴 시간이 1.5초를 넘으면 제어권을 해제한다.
 
-## 3. 제어 흐름
+**구현 경로** · [`server.session()`](src/lekiwi_control_center/server.py#L54) → [`Controller.tick()`](src/lekiwi_control_center/controller.py#L397) → [`Controller.run()`](src/lekiwi_control_center/controller.py#L510)
 
-```mermaid
-sequenceDiagram
-    participant UI as Smartphone
-    participant WS as WebSocket Session
-    participant C as Controller
-    participant W as Control Worker
-    participant M as Motor Bus
-    WS-->>UI: State + server stamp
-    UI->>WS: move(mode, axes, speed, stamp)
-    WS->>C: 제어권 · stamp · 모드 · 입력 확인
-    C->>C: 명령 및 목표 갱신
-    loop 제어 주기
-        W->>C: watchdog 및 활성 입력 확인
-        W->>M: Present_Position (팔)
-        M-->>W: 실측 관절 위치
-        W->>W: 목표 계산 및 가동 범위 제한
-        W->>M: Goal_Position (선택된 관절)
-    end
-    WS-->>UI: 관절 위치 · 모드 · 토크 · 상태
-    UI->>WS: stop / 조이스틱 해제
-    WS->>C: 입력 및 목표 제거
-    C->>M: 이동 축 실측 위치 유지
-```
+### 2. Feedback-based motion control
 
-주행에서는 본체 좌표계의 전후·좌우·회전 입력을 3개 바퀴의 `Goal_Velocity`로 변환한다. 팔은 약 33ms 주기의 피드백 조그 경로를 사용해 매 주기 현재 각도를 기준으로 다음 위치 목표를 만든다. 수동 입력이 250ms 동안 갱신되지 않으면 정지하며, 세션 유휴 시간이 1.5초를 넘으면 제어권을 반납한다.
+팔 제어 주기마다 `Present_Position`을 읽고 속도 설정에 비례하는 앞보기 거리를 계산한다. 선택한 관절과 보정 범위를 반영하여 `Goal_Position`을 전송한다. 초기 토크 활성화 시에는 현재 엔코더 위치를 목표에 복사해 이전 목표로 이동하는 위험을 줄인다.
 
-## 4. 핵심 제어 기능
-
-| 기능 | 구현 방식 |
+| 제어 경로 | 명령 생성 방식 |
 |---|---|
-| 수동 주행 | 옴니휠 기구학으로 본체 속도 벡터를 바퀴별 raw 속도로 변환. 속도 제한 시 세 바퀴의 비율 유지 |
-| 팔로워 캘리브레이션 | 중앙 자세 확정 → 가동 범위 측정 → 모터 EEPROM 기록 → JSON 저장 및 일치 확인 |
-| 엔드이펙터 | 관절별 직접 조그 및 각도 슬라이더. 속도 설정은 모터 레지스터와 조그 목표 이동량에 연동 |
-| 로봇팔 제어 | 왼쪽 조이스틱은 어깨 회전·높이, 오른쪽은 팔꿈치·손목 굽힘. 조이스틱마다 한 관절 선택, 손목 회전 슬라이더·그리퍼 버튼 |
-| 중앙 자세 복귀 | 보정 중앙 기준으로 팔 5관절을 70% 속도로 동시 복귀. 그리퍼 상태 유지, 추종 지연 감지 |
-| 운영 관리 | 모터 응답, 토크 상태, 전압·온도, CPU 온도 및 최근 제어 이벤트 표시 |
+| 베이스 | 본체 속도 벡터를 3개 바퀴 속도로 투영. 최대 속도 제한 시 전체 비율 유지 |
+| 엔드이펙터 | 각 관절 버튼·슬라이더의 입력을 실측 위치 기반의 다음 목표로 변환 |
+| 로봇팔 조이스틱 | 조이스틱마다 우세 방향의 관절 하나 선택, 양쪽 최대 두 관절 직접 제어 |
+| 자동 복귀 | 보정 중앙값 기준 팔 5관절을 70% 속도로 동시 복귀. 그리퍼 상태 유지, 추종 지연 시 단독 재시도 |
 
-## 5. 소스코드 구조
+**구현 경로** · [`wheels.lerobot_body_to_wheel_raw()`](src/lekiwi_control_center/wheels.py#L24) · [`Controller.live_arm_step()`](src/lekiwi_control_center/controller.py#L465) · [`Pi.enable()`](src/lekiwi_control_center/device.py#L217)
 
-```text
-src/lekiwi_control_center/
-├── web/             # 모바일 UI, 입력 매핑, 캘리브레이션 화면
-├── cli.py           # 프로세스 실행 및 초기화·종료
-├── server.py        # HTTP / WebSocket과 세션·명령 유효성
-├── controller.py    # 제어 상태, 모드, watchdog, 자동 복귀
-├── device.py        # 모터 버스 어댑터 및 레지스터 I/O
-├── wheels.py        # 3륜 옴니휠 속도 변환
-├── joint_jog.py     # 실측 위치 기반 조그 및 정지
-├── motion.py        # 관절 순서 및 제어 범위
-├── calibration.py   # 보정 단계, 파일 저장 및 복구
-├── health.py        # 장치 진단과 이벤트
-├── preflight.py     # 네트워크·시리얼·실행 환경 점검
-└── install_pi.py    # systemd 서비스 유닛 생성·설치
-```
+### 3. Calibration persistence and recovery
 
-## 6. 실행 및 문서
+![Calibration persistence and recovery](docs/diagrams/calibration-recovery.svg)
 
-Raspberry Pi에 LeRobot 0.6.0 및 장비 드라이버가 설치된 환경에서 `python -m pip install -e .`로 설치한다. 장비별 AP IPv4, 시리얼 포트 및 로봇 ID를 지정하여 서버를 실행하면 스마트폰 브라우저에서 `http://<AP-IP>:8080/mobile/`로 접속할 수 있다.
+보정은 모터 EEPROM을 갱신하고 Raspberry Pi에 동일한 보정 데이터를 저장하는 과정이다. 작업 시작 시 이전 모터 보정값을 `.restore`에 기록하고, 새 JSON은 임시 파일 작성과 `fsync`, `os.replace`로 저장한다. 저장 파일과 EEPROM이 일치한 후에만 복구 표시를 제거한다. 중단 또는 불일치가 남은 상태에서는 팔 조작을 제한한다.
 
-- [Architecture & Control Design](docs/ARCHITECTURE.md) — 통신 계약, 동시성, 제어 계산, 보정 및 복구 설계
-- [Deployment & Operation](docs/DEPLOYMENT.md) — Raspberry Pi 실행 및 서비스 운영
-- [Source Attribution](docs/PROVENANCE.md) — Physical Labs·LeRobot 재사용 범위 및 프로젝트 통합 구현
+**구현 경로** · [`Pi.calibration()`](src/lekiwi_control_center/device.py#L301) · [`CalibrationSession`](src/lekiwi_control_center/calibration.py#L165) · [`save_calibration_file()`](src/lekiwi_control_center/calibration.py#L91)
+
+## Engineering Trade-offs
+
+| 설계 선택 | 장점 | 제약 |
+|---|---|---|
+| 단일 제어권 + 공유 잠금 | 상태 전이와 모터 접근 순서 일관성 | 긴 시리얼 I/O가 제어 루프와 사용자 명령을 지연시킬 수 있음 |
+| 실측 위치 기반 조그 | 목표 누적 오차와 입력 해제 후 초과 이동 위험 감소 | 모터 피드백 지연·물리 하중에 따라 실제 추종 성능 변화 |
+| EEPROM 복구 표시 + 파일 교체 | 중간 실패 이후 불일치 감지와 복구 경로 | 두 저장소에 대한 단일 원자적 트랜잭션은 제공되지 않음 |
+| 대기 모드 진단 | 연속 제어와 진단 레지스터 조회의 경합 감소 | 동작 중 전체 모터 전압·온도의 연속 관측 제한 |
+
+`33ms`, `250ms`, `1.5s` 등의 수치는 소프트웨어 제어 정책이다. 실제 정지 지연과 위치 추종은 버스 지연, 운영체제 스케줄링, 모터 하중에 영향을 받는다. 기체 자체 충돌과 장애물 회피는 이 제어센터의 구현 범위 밖이다.
+
+## Repository Map
+
+| 계층 | 주요 모듈 |
+|---|---|
+| Client / Transport | [`web/`](src/lekiwi_control_center/web) · [`server.py`](src/lekiwi_control_center/server.py) |
+| Control | [`controller.py`](src/lekiwi_control_center/controller.py) · [`motion.py`](src/lekiwi_control_center/motion.py) · [`joint_jog.py`](src/lekiwi_control_center/joint_jog.py) · [`wheels.py`](src/lekiwi_control_center/wheels.py) |
+| Device / Persistence | [`device.py`](src/lekiwi_control_center/device.py) · [`calibration.py`](src/lekiwi_control_center/calibration.py) |
+| Runtime / Operations | [`cli.py`](src/lekiwi_control_center/cli.py) · [`health.py`](src/lekiwi_control_center/health.py) · [`preflight.py`](src/lekiwi_control_center/preflight.py) · [`install_pi.py`](src/lekiwi_control_center/install_pi.py) |
+
+## Documentation
+
+- [Architecture & Control Design](docs/ARCHITECTURE.md) — 통신 계약, 스레드 모델, 상태 전이, 제어 계산식 및 장애 처리
+- [Deployment & Operation](docs/DEPLOYMENT.md) — Raspberry Pi 사전 점검, 실행 및 systemd 운영
+- [Source Attribution](docs/PROVENANCE.md) — Physical Labs, LeRobot 재사용 및 프로젝트 통합 범위
+
+장비 환경에서는 AP IPv4, 시리얼 포트와 로봇 ID를 지정해 제어센터를 실행한다. 모바일 접속 경로는 `http://<AP-IP>:8080/mobile/`이다.

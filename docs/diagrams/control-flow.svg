@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="514" viewBox="0 0 1200 514" role="img" aria-labelledby="title desc">
+<title id="title">Command lifecycle</title>
+<desc id="desc">Network session and periodic feedback worker share one serialized controller</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/></marker></defs>
+<rect width="1200" height="514" rx="18" fill="#f7fafc"/>
+<g font-family="Inter, Segoe UI, Arial, sans-serif">
+<text x="34" y="43" font-size="30" font-weight="700" fill="#14283d" text-anchor="start">Command lifecycle</text>
+<text x="35" y="70" font-size="16" font-weight="400" fill="#526b80" text-anchor="start">Network session and periodic feedback worker share one serialized controller</text>
+<rect x="34" y="118" width="256" height="112" rx="10" fill="#fff" stroke="#2356a3" stroke-width="1.4"/>
+<rect x="45" y="131" width="4" height="86" rx="2" fill="#2356a3"/>
+<text x="58" y="145" font-size="20" font-weight="700" fill="#14283d" text-anchor="start">Touch input</text>
+<text x="58" y="168" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">mode · axes · speed</text>
+<text x="58" y="188" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">echo server stamp</text>
+<text x="58" y="102" font-size="15" font-weight="700" fill="#2356a3" text-anchor="start">01</text>
+<rect x="326" y="118" width="256" height="112" rx="10" fill="#fff" stroke="#2356a3" stroke-width="1.4"/>
+<rect x="337" y="131" width="4" height="86" rx="2" fill="#2356a3"/>
+<text x="350" y="145" font-size="20" font-weight="700" fill="#14283d" text-anchor="start">Session gate</text>
+<text x="350" y="168" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">one owner</text>
+<text x="350" y="188" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">stamp age ≤ 400 ms</text>
+<text x="350" y="102" font-size="15" font-weight="700" fill="#2356a3" text-anchor="start">02</text>
+<rect x="618" y="118" width="256" height="112" rx="10" fill="#fff" stroke="#087b70" stroke-width="1.4"/>
+<rect x="629" y="131" width="4" height="86" rx="2" fill="#087b70"/>
+<text x="642" y="145" font-size="20" font-weight="700" fill="#14283d" text-anchor="start">Control worker</text>
+<text x="642" y="168" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">check active intent</text>
+<text x="642" y="188" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">read measured position</text>
+<text x="642" y="102" font-size="15" font-weight="700" fill="#087b70" text-anchor="start">03</text>
+<rect x="910" y="118" width="256" height="112" rx="10" fill="#fff" stroke="#087b70" stroke-width="1.4"/>
+<rect x="921" y="131" width="4" height="86" rx="2" fill="#087b70"/>
+<text x="934" y="145" font-size="20" font-weight="700" fill="#14283d" text-anchor="start">Motor adapter</text>
+<text x="934" y="168" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">move selected joints</text>
+<text x="934" y="188" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Goal_Position / Velocity</text>
+<text x="934" y="102" font-size="15" font-weight="700" fill="#087b70" text-anchor="start">04</text>
+<path d="M 290 174 L 326 174" fill="none" stroke="#2356a3" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M 582 174 L 618 174" fill="none" stroke="#2356a3" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M 874 174 L 910 174" fill="none" stroke="#087b70" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="880" y="249" font-size="14" font-weight="700" fill="#087b70" text-anchor="middle">Feedback JOG · 33 ms target interval</text>
+<path d="M 1038 230 L 1038 294 L 746 294 L 746 230" fill="none" stroke="#087b70" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="892" y="286" font-size="13" font-weight="600" fill="#087b70" text-anchor="middle">Present_Position</text>
+<path d="M 454 230 L 454 294 L 162 294 L 162 230" fill="none" stroke="#2356a3" stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="308" y="286" font-size="13" font-weight="600" fill="#2356a3" text-anchor="middle">State snapshot · q / torque / mode</text>
+<rect x="34" y="324" width="1132" height="150" rx="12" fill="#fff6e8" stroke="#e4ba77" stroke-width="1.5"/>
+<text x="55" y="353" font-size="19" font-weight="700" fill="#a56312" text-anchor="start">Expiration and stop policy</text>
+<text x="58" y="389" font-size="24" font-weight="700" fill="#14283d" text-anchor="start">400 ms</text>
+<text x="58" y="414" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Reject stale command</text>
+<text x="324" y="389" font-size="24" font-weight="700" fill="#14283d" text-anchor="start">250 ms</text>
+<text x="324" y="414" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Stop stale manual input</text>
+<text x="590" y="389" font-size="24" font-weight="700" fill="#14283d" text-anchor="start">1.5 s</text>
+<text x="590" y="414" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">Release idle session</text>
+<text x="856" y="389" font-size="24" font-weight="700" fill="#14283d" text-anchor="start">60 s</text>
+<text x="856" y="414" font-size="14" font-weight="400" fill="#526b80" text-anchor="start">End automatic return</text>
+<text x="56" y="451" font-size="15" font-weight="600" fill="#a56312" text-anchor="start">STOP: clear active targets · hold measured arm position · send zero wheel velocity when driving</text>
+</g>
+</svg>

@@ -4,22 +4,7 @@
 
 제어센터는 Raspberry Pi의 단일 Python 프로세스로 실행된다. 스마트폰은 전용 Wi-Fi AP에 접속하고, HTTP로 화면을 로드한 뒤 WebSocket으로 입력과 상태를 교환한다. 로봇에 연결된 USB 시리얼 포트는 `device.Pi`가 소유한다.
 
-```mermaid
-flowchart LR
-    Browser[Mobile Browser] <-->|HTTP + WebSocket| Server[server.session]
-    subgraph Process[One Python process]
-        Server --> Lock{Controller RLock}
-        Worker[Controller.run<br/>Control worker thread] --> Lock
-        Lock --> State[Mode · Stage · Owner<br/>Axes · Targets · Fault · Torque]
-        State --> Adapter[Pi adapter]
-        State --> Health[Health events]
-    end
-    Adapter <-->|LeRobot sync read/write| Serial[Exclusive serial port]
-    Serial <--> Arm[Arm · IDs 1–6]
-    Serial <--> Wheels[Wheels · IDs 7–9]
-    Adapter <--> Storage[(Calibration JSON<br/>Restore snapshot)]
-    Health --> Journal[(journald)]
-```
+![System architecture](diagrams/system-architecture.svg)
 
 | 경계 | 책임 |
 |---|---|
@@ -43,6 +28,8 @@ flowchart LR
 ## 2. Ownership and concurrency
 
 ### 제어권과 I/O 직렬화
+
+관련 코드 · [`server.session()`](../src/lekiwi_control_center/server.py#L54), [`Controller.run()`](../src/lekiwi_control_center/controller.py#L510)
 
 `server.session()`은 `Controller.owner`가 비어 있을 때만 WebSocket에 제어권을 부여한다. 두 번째 연결에는 `denied`를 반환한다. 이 제어권은 특정 클라이언트의 세션 수명에 대응한다.
 
@@ -72,6 +59,8 @@ sequenceDiagram
 **Trade-off.** 하나의 잠금으로 버스 트랜잭션과 상태 변경 순서를 유지할 수 있다. 반면 느린 시리얼 I/O는 사용자 명령과 watchdog 처리도 지연시킬 수 있다. 제어 주기와 timeout은 Python 소프트웨어의 설정값이며 하드 실시간 정지 기한은 별도의 하드웨어 정지 수단이 필요하다.
 
 ## 3. Communication contract and expiration policy
+
+![Command lifecycle and expiration policy](diagrams/control-flow.svg)
 
 WebSocket `/control`은 서버가 먼저 상태를 전송하고 다음 클라이언트 명령을 받는 요청–응답 루프로 동작한다. `stamp`는 서버의 monotonic clock 값을 사용한다. 클라이언트는 직전 서버 상태의 값을 그대로 되돌려 보낸다.
 
@@ -158,6 +147,8 @@ flowchart TB
 
 ### Omnidirectional base
 
+관련 코드 · [`lerobot_body_to_wheel_raw()`](../src/lekiwi_control_center/wheels.py#L24)
+
 주행 입력을 `u = (x, y, yaw)`로 정의한다. `x`는 전후, `y`는 좌우, `yaw`는 회전이며 각 입력에 속도 슬라이더 비율이 반영된다. `Controller.tick()`은 실기에서 다음 스케일을 사용한다.
 
 ```text
@@ -179,6 +170,8 @@ Goal_Velocity_i = round(raw_i × scale)
 바퀴 하나가 최대 raw 속도를 넘으면 전체 바퀴 속도를 같은 비율로 축소해 이동 방향과 회전 비율을 보존한다. 일반 주행은 `sync_write`로 바퀴 3개를 함께 명령하고, 정지 시에는 각 바퀴에 0을 기록한다.
 
 ### Feedback-based joint JOG
+
+관련 코드 · [`live_arm_step()`](../src/lekiwi_control_center/controller.py#L465), [`set_arm_velocity()`](../src/lekiwi_control_center/device.py#L190)
 
 엔드이펙터 버튼·슬라이더와 두 조이스틱의 팔 제어는 동일한 서버 조그 경로를 사용한다. 왼쪽 조이스틱은 어깨 회전·높이, 오른쪽은 팔꿈치·손목 굽힘이다. 브라우저가 우세한 입력 방향을 잠그며 중앙에 돌아오면 축을 재선택한다. 서버는 동일 조이스틱 양축 입력, 손목 회전과 조이스틱 동시 목표 등 허용되지 않는 조합을 거부한다.
 
@@ -211,11 +204,17 @@ q_goal = clamp(q_goal, min(q_measured, lower_bound), max(q_measured, upper_bound
 
 ### Automatic return to calibration center
 
+관련 코드 · [`return_pose()`](../src/lekiwi_control_center/controller.py#L336), [`return_stall()`](../src/lekiwi_control_center/controller.py#L373)
+
 보정 파일의 공칭 중앙 엔코더 값(2047틱)을 해당 관절의 정규화 각도로 환산해 목표를 결정한다. `return_pose`가 수신되면 오차가 0.3°를 넘는 팔 다섯 관절을 동시에 선택하고 700 raw(70%)로 복귀한다. 그리퍼는 해당 목표 집합에서 제외된다. 조그와 같은 실측 위치 기반 경로를 사용하며 복귀의 앞보기 거리는 최대 8°다.
 
 추종 감시는 명령 방향으로 실측 위치가 0.12단위 이상 변하면 관측 시계를 갱신한다. 일반 조그에서 목표와 현재 위치의 차이가 0.5단위 이상이고 0.5초간 충분한 진전이 없으면 정지한다. 자동 복귀는 0.3° 오차 및 1.25초 제한을 사용하며 지연 축을 단독으로 한 차례 재시도한다. 반복 지연 시 활성 목표를 제거하고 해당 관절을 기록한다.
 
 ## 6. Calibration persistence and recovery
+
+![Calibration persistence and recovery](diagrams/calibration-recovery.svg)
+
+관련 코드 · [`Pi.calibration()`](../src/lekiwi_control_center/device.py#L301), [`save_calibration_file()`](../src/lekiwi_control_center/calibration.py#L91)
 
 캘리브레이션은 Raspberry Pi의 JSON 파일과 각 모터 EEPROM 두 곳에 보정 데이터를 남긴다. 파일 쓰기만 성공하더라도 실제 모터와 보정값이 다르면 정상 조작을 허용할 수 없다. `Pi.calibration()`과 `CalibrationSession`은 이 상태를 연결한다.
 
