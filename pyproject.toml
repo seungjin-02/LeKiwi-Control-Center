@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lekiwi-control-center"
+version = "2.0.7"
+description = "Mobile control and diagnostics for a LeKiwi omnidirectional robot with SO-101 follower"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26,<3", "websockets==17.4"]
+
+[project.optional-dependencies]
+test = ["coverage==7.10.7"]
+
+[project.scripts]
+lekiwi-center = "lekiwi_control_center.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lekiwi_control_center = ["web/*.html", "web/*.js", "web/*.css", "web/*.svg"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311", "py312"]
+
+[tool.coverage.run]
+branch = true
+source = ["lekiwi_control_center"]
+
+[tool.coverage.report]
+show_missing = true

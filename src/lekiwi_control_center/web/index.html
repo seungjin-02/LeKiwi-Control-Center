@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <title>LeKiwi 제어센터 2.0.7</title>
+  <link rel="icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/style.css" />
+  <main>
+    <header>
+      <div class="brand">
+        <img src="/icon.svg" alt="" /><strong
+          >LeKiwi 제어센터 <small>2.0.7</small></strong
+        >
+      </div>
+      <span id="link" role="status">연결 중</span>
+      <button id="stop" disabled>■ 정지</button>
+    </header>
+    <section id="offline">
+      <p id="reason" role="status">제어센터에 연결하고 있습니다.</p>
+      <button id="retry" class="primary" hidden>다시 연결</button>
+    </section>
+    <div id="panel" hidden>
+      <nav aria-label="주 메뉴">
+        <button data-tab="drive">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"
+            /></svg
+          >수동 주행
+        </button>
+        <button data-tab="cal">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="2" />
+            <path d="M12 1v5m0 12v5M1 12h5m12 0h5" /></svg
+          >캘리브레이션
+        </button>
+        <button data-tab="joint">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h4m6 0h8M3 17h9m6 0h3" />
+            <circle cx="10" cy="7" r="3" />
+            <circle cx="15" cy="17" r="3" /></svg
+          >엔드이펙터
+        </button>
+        <button data-tab="eef">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M2 21h12M5 21l2-5m5 5-2-5M7 11l-2-5 9-3 4 7m-4 5 1-4 6-2 2 4"
+            />
+            <circle cx="8" cy="14" r="3" /></svg
+          >로봇팔 제어
+        </button>
+        <button data-tab="manage">
+          <svg viewBox="0 0 24 24">
+            <path d="M2 12h5l3-8 4 16 3-8h5" />
+            <circle cx="12" cy="12" r="11" /></svg
+          >관리
+        </button>
+      </nav>
+      <div class="bar">
+        <span id="info"></span
+        ><button id="enable" class="primary">조작 시작</button
+        ><button id="relax" aria-describedby="support">토크 해제</button>
+      </div>
+      <div id="initialControl" hidden>
+        <button id="initialReturn" aria-describedby="initialHint" disabled>
+          초기 자세 복귀</button
+        ><small id="initialHint"
+          >자동 복귀 70% · 팔 5관절 동시 · 다시 누르면 정지 · 그리퍼 유지</small
+        ><span id="initialStatus" role="status"></span>
+      </div>
+      <p id="support" role="alert" hidden>
+        팔이 아래로 떨어질 수 있어요. 손으로 로봇팔을 받친 뒤 4초 안에 해제
+        확인을 누르세요.
+      </p>
+      <section id="management" hidden>
+        <div class="mhead">
+          <div><strong id="machine"></strong><small id="endpoint"></small></div>
+          <button id="scan">다시 점검</button>
+        </div>
+        <div id="stats"></div>
+        <div class="mblock">
+          <div class="mhead">
+            <strong>모터 진단 <span id="count"></span></strong
+            ><small id="age"></small>
+          </div>
+          <div id="motors"></div>
+          <small id="condition"></small>
+        </div>
+        <div class="mblock">
+          <div class="mhead">
+            <strong>최근 기록</strong><small id="uptime"></small>
+          </div>
+          <div id="events"></div>
+        </div>
+      </section>
+      <div id="workspace">
+        <section id="pads">
+          <div>
+            <strong id="left"></strong>
+            <div class="stick"><i></i></div>
+            <small id="leftHint">앞뒤 · 좌우</small>
+          </div>
+          <div class="data">
+            <output id="values"></output>
+            <div id="grip">
+              <button data-j="5" data-sign="-1">닫기</button
+              ><button data-j="5" data-sign="1">열기</button>
+            </div>
+          </div>
+          <div>
+            <strong id="right"></strong>
+            <div class="stick"><i></i></div>
+            <small id="hint"></small>
+          </div>
+        </section>
+        <p id="axisHint" hidden>
+          조이스틱마다 한 축 · 중앙으로 복귀하면 축 전환
+        </p>
+        <div id="wristControl" hidden>
+          <label for="wristTarget">손목 회전</label
+          ><input
+            type="range"
+            id="wristTarget"
+            step="0.1"
+            min="-156"
+            max="161"
+            value="0"
+            aria-label="손목 회전 목표"
+          /><output id="wristValue">—</output>
+        </div>
+        <section id="joints" hidden></section>
+        <section id="calibration" hidden>
+          <h2 id="calTitle">팔로워 캘리브레이션</h2>
+          <p id="guide"></p>
+          <button id="step" class="primary"></button>
+          <button id="cancel">취소 및 복구</button>
+          <p id="legend" hidden>
+            최소 / 기준 / 현재 / 최대 · 노란 선은 중앙 자세
+          </p>
+          <div id="ranges"></div>
+        </section>
+      </div>
+      <label id="speedBox"
+        >속도
+        <input type="range" min="10" max="100" value="35" id="speed" /><small
+          id="rate"
+        ></small
+        ><output id="percent">35%</output></label
+      >
+      <footer>
+        <span id="message" role="status"></span
+        ><button id="exit">연결 종료</button>
+      </footer>
+    </div>
+  </main>
+  <script src="/calibration.js"></script>
+  <script src="/app.js"></script>
+</html>
