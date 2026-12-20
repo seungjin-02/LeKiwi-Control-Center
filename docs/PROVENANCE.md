@@ -1,4 +1,4 @@
-# Source Attribution
+# 기존 코드 활용 범위
 
 LeKiwi Control Center는 기존 Physical Labs 및 LeRobot 로봇 제어 기능을 Raspberry Pi의 모바일 웹 제어 서버에 통합한 프로젝트다. 기존 Physical Labs 코드의 프로젝트 공개 허락을 Roboseasy 대표에게 받았다.
 

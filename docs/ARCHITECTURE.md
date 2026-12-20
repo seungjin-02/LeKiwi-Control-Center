@@ -1,31 +1,31 @@
-# Architecture & Control Design
+# 상세 아키텍처와 제어 설계
 
-## 1. Runtime and hardware boundaries
+## 1. 실행 구조와 장비 구성
 
 제어센터는 Raspberry Pi의 단일 Python 프로세스로 실행된다. 스마트폰은 전용 Wi-Fi AP에 접속하고, HTTP로 화면을 로드한 뒤 WebSocket으로 입력과 상태를 교환한다. 로봇에 연결된 USB 시리얼 포트는 `device.Pi`가 소유한다.
 
-![System architecture](diagrams/system-architecture.svg)
+![제어센터 전체 구성](diagrams/system-architecture.svg)
 
 | 경계 | 책임 |
 |---|---|
-| Browser (`web/app.js`, `calibration.js`) | 입력 벡터 생성과 서버 상태 표시. 서버가 보내는 타임스탬프를 다음 명령에 포함 |
-| Transport (`server.py`) | 정적 자산 경로, WebSocket 프레임 파싱, 단일 세션 제어권과 명령 시각 검사 |
-| Controller (`controller.py`) | 모드 전환, 조작 입력·목표, 상태와 토크, 제어 주기, 오류 정지 |
-| Hardware Adapter (`device.py`) | 정규화된 관절 위치 및 바퀴 raw 속도와 실제 모터 레지스터의 변환·읽기·쓰기 |
-| Calibration (`calibration.py`) | 보정 상태 머신, EEPROM 업데이트, 파일 영속화 및 이전 보정 복구 |
-| Diagnostics (`health.py`) | 대기 중 레지스터 조회, 최근 이벤트 및 시스템 로그 |
+| 웹 화면 (`web/app.js`, `calibration.js`) | 입력 벡터 생성과 서버 상태 표시. 서버가 보내는 타임스탬프를 다음 명령에 포함 |
+| 통신 (`server.py`) | 정적 자산 경로, WebSocket 프레임 파싱, 단일 세션 제어권과 명령 시각 검사 |
+| 제어 상태 (`controller.py`) | 모드 전환, 조작 입력·목표, 상태와 토크, 제어 주기, 오류 정지 |
+| 장치 연동 (`device.py`) | 정규화된 관절 위치 및 바퀴 raw 속도와 실제 모터 레지스터의 변환·읽기·쓰기 |
+| 보정 (`calibration.py`) | 보정 상태 머신, EEPROM 업데이트, 파일 영속화 및 이전 보정 복구 |
+| 장비 진단 (`health.py`) | 대기 중 레지스터 조회, 최근 이벤트 및 시스템 로그 |
 
-### Hardware map
+### 모터 구성
 
-| 그룹 | Motor ID | 제어 모드 | 주요 레지스터 |
+| 그룹 | 모터 ID | 제어 모드 | 주요 레지스터 |
 |---|---:|---|---|
-| SO-101 팔 | 1–5 | Position | `Present_Position`, `Goal_Position`, `Goal_Velocity` |
-| 그리퍼 | 6 | Position | `Present_Position`, `Goal_Position`, `Torque_Limit` |
-| 옴니휠 베이스 (왼쪽, 뒤, 오른쪽) | 7–9 | Velocity | `Goal_Velocity`, `Torque_Enable` |
+| SO-101 팔 | 1–5 | 위치 제어 | `Present_Position`, `Goal_Position`, `Goal_Velocity` |
+| 그리퍼 | 6 | 위치 제어 | `Present_Position`, `Goal_Position`, `Torque_Limit` |
+| 옴니휠 베이스 (왼쪽, 뒤, 오른쪽) | 7–9 | 속도 제어 | `Goal_Velocity`, `Torque_Enable` |
 
 팔은 각도(°), 그리퍼는 0–100 정규화 비율, 베이스는 m/s와 °/s를 내부 제어 단위로 사용한다. 실제 팔 범위는 보정값과 프로젝트의 관절 제한을 결합해 결정한다.
 
-## 2. Ownership and concurrency
+## 2. 제어권과 동시성 관리
 
 ### 제어권과 I/O 직렬화
 
@@ -37,30 +37,30 @@
 
 ```mermaid
 sequenceDiagram
-    participant S as Session thread
-    participant L as Shared RLock
-    participant C as Controller / Bus
-    participant W as Control worker
-    S->>L: acquire
-    L-->>S: granted
-    S->>C: validate + update active intent
-    S->>L: release
-    W->>L: acquire
-    L-->>W: granted
-    W->>C: check watchdog + read + write
-    W->>L: release
-    S->>L: acquire
-    S->>C: next state/command
-    S->>L: release
+    participant S as 통신 스레드
+    participant L as 공유 잠금 RLock
+    participant C as 제어 상태 / 모터 버스
+    participant W as 제어 스레드
+    S->>L: 잠금 요청
+    L-->>S: 접근 허용
+    S->>C: 입력 확인 및 목표 갱신
+    S->>L: 잠금 해제
+    W->>L: 잠금 요청
+    L-->>W: 접근 허용
+    W->>C: 입력 시간 확인 및 모터 읽기·쓰기
+    W->>L: 잠금 해제
+    S->>L: 잠금 요청
+    S->>C: 상태 조회 또는 다음 명령
+    S->>L: 잠금 해제
 ```
 
 버스의 프로세스 간 중복 접근을 줄이기 위해 시작 전 `preflight`의 `fuser` 점유 검사와 열린 포트에 대한 Linux `TIOCEXCL`을 사용한다. `TIOCEXCL`은 이미 열려 있는 포트까지 소급해 차단하지 않으므로 기존 제어 프로세스 종료가 선행되어야 한다.
 
-**Trade-off.** 하나의 잠금으로 버스 트랜잭션과 상태 변경 순서를 유지할 수 있다. 반면 느린 시리얼 I/O는 사용자 명령과 watchdog 처리도 지연시킬 수 있다. 제어 주기와 timeout은 Python 소프트웨어의 설정값이며 하드 실시간 정지 기한은 별도의 하드웨어 정지 수단이 필요하다.
+**설계상 고려할 점.** 하나의 잠금으로 버스 트랜잭션과 상태 변경 순서를 유지할 수 있다. 반면 느린 시리얼 I/O는 사용자 명령과 watchdog 처리도 지연시킬 수 있다. 제어 주기와 timeout은 Python 소프트웨어의 설정값이며 하드 실시간 정지 기한은 별도의 하드웨어 정지 수단이 필요하다.
 
-## 3. Communication contract and expiration policy
+## 3. 통신 명령과 시간 제한
 
-![Command lifecycle and expiration policy](diagrams/control-flow.svg)
+![명령 전달과 정지 처리](diagrams/control-flow.svg)
 
 WebSocket `/control`은 서버가 먼저 상태를 전송하고 다음 클라이언트 명령을 받는 요청–응답 루프로 동작한다. `stamp`는 서버의 monotonic clock 값을 사용한다. 클라이언트는 직전 서버 상태의 값을 그대로 되돌려 보낸다.
 
@@ -100,31 +100,37 @@ WebSocket `/control`은 서버가 먼저 상태를 전송하고 다음 클라이
 
 `heartbeat`는 세션 유효기간만 갱신한다. 수동 조그의 watchdog은 `move`의 갱신 여부로 판단한다. 자동 복귀는 별도 완료 조건과 시간 제한을 가지며, 세션 단절·수동 조작·정지 명령으로 취소된다.
 
-## 4. State model and motor ownership
+## 4. 조작 모드와 모터 상태
 
 ```mermaid
 stateDiagram-v2
+    state "대기" as Idle
+    state "수동 주행" as Drive
+    state "관절 제어" as Joint
+    state "조이스틱 제어" as ArmPad
+    state "캘리브레이션" as Calibrating
+    state "장비 오류" as Fault
     [*] --> Idle
-    Idle --> Drive: mode drive
-    Idle --> Joint: mode joint + calibration ready
-    Idle --> ArmPad: mode eef + calibration ready
-    Drive --> Idle: mode idle or disconnect
-    Joint --> Idle: mode idle or disconnect
-    ArmPad --> Idle: mode idle or disconnect
-    Idle --> Calibrating: start + arm torque off
-    Calibrating --> Idle: finish or cancel
-    Idle --> Fault: hardware error
-    Drive --> Fault: hardware error
-    Joint --> Fault: hardware error
-    ArmPad --> Fault: hardware error
-    Calibrating --> Fault: hardware error
+    Idle --> Drive: 주행 선택
+    Idle --> Joint: 관절 선택 · 보정 완료
+    Idle --> ArmPad: 조이스틱 선택 · 보정 완료
+    Drive --> Idle: 종료 또는 연결 끊김
+    Joint --> Idle: 종료 또는 연결 끊김
+    ArmPad --> Idle: 종료 또는 연결 끊김
+    Idle --> Calibrating: 시작 · 팔 토크 OFF
+    Calibrating --> Idle: 저장 또는 취소
+    Idle --> Fault: 장비 오류
+    Drive --> Fault: 장비 오류
+    Joint --> Fault: 장비 오류
+    ArmPad --> Fault: 장비 오류
+    Calibrating --> Fault: 장비 오류
 ```
 
 제어 상태는 `mode`, 보정 단계 `stage`, 오류 `fault`, 토크 `arm_on`과 `base_on`으로 표현한다. 도식에서 `Fault`는 `fault=True`와 `mode=idle`의 조합이다. 정지 명령은 활성 입력을 지우며 모드 전환 여부는 명령 종류에 따른다. `mode=idle` 또는 연결 종료는 베이스 구동권을 해제한다.
 
 팔은 중력 하중으로 인해 이동 정지 후 토크를 유지할 수 있다. 토크 해제는 별도의 `relax` 명령으로 처리한다. 주행 모드 전환은 베이스 모터를 활성화하며 팔 보정 여부와 독립적으로 동작한다. 주행 중 팔을 움직이는 명령은 거부한다.
 
-### Arm torque activation
+### 로봇팔 토크 활성화
 
 ```mermaid
 flowchart TB
@@ -143,9 +149,9 @@ flowchart TB
 
 팔의 초기 목표를 현재 위치에서 설정하여 이전 RAM 목표로 갑자기 이동하는 위험을 줄인다. 힘 한계는 모터의 `Torque_Limit`을 읽고 기존 값을 유지한다. 속도 레지스터 변경 실패 시 이전 확인값을 복구하며, 복구 실패 또는 토크 확인 실패는 오류 전이로 이어진다.
 
-## 5. Motion control
+## 5. 주행과 로봇팔 제어
 
-### Omnidirectional base
+### 옴니휠 베이스 주행
 
 관련 코드 · [`lerobot_body_to_wheel_raw()`](../src/lekiwi_control_center/wheels.py#L24)
 
@@ -169,7 +175,7 @@ Goal_Velocity_i = round(raw_i × scale)
 
 바퀴 하나가 최대 raw 속도를 넘으면 전체 바퀴 속도를 같은 비율로 축소해 이동 방향과 회전 비율을 보존한다. 일반 주행은 `sync_write`로 바퀴 3개를 함께 명령하고, 정지 시에는 각 바퀴에 0을 기록한다.
 
-### Feedback-based joint JOG
+### 실제 위치 기반 관절 제어
 
 관련 코드 · [`live_arm_step()`](../src/lekiwi_control_center/controller.py#L465), [`set_arm_velocity()`](../src/lekiwi_control_center/device.py#L190)
 
@@ -177,15 +183,15 @@ Goal_Velocity_i = round(raw_i × scale)
 
 ```mermaid
 flowchart LR
-    U[Joint input] --> V[Speed 10–100%]
+    U[관절 입력] --> V[속도 10–100%]
     V --> S[Goal_Velocity 100–1000]
-    S --> Lead[Compute lead distance]
-    Bus[Present_Position] --> Q[Measured q]
-    U --> Goal[Select active joints<br/>Compute next target]
+    S --> Lead[다음 이동량 계산]
+    Bus[Present_Position] --> Q[실제 관절 위치 q]
+    U --> Goal[선택 관절의 다음 목표 계산]
     Q --> Goal
     Lead --> Goal
-    Goal --> Limit[Clip to target and calibrated bounds]
-    Limit --> Write[Goal_Position sync_write]
+    Goal --> Limit[목표와 보정 범위 안으로 제한]
+    Limit --> Write[모터 목표 위치 전달]
     Write --> Bus
 ```
 
@@ -200,9 +206,9 @@ q_goal = clamp(q_goal, min(q_measured, lower_bound), max(q_measured, upper_bound
 
 슬라이더의 경우 `q_goal = q_measured + clamp(target − q_measured, −lead, +lead)`로 계산한다. 현재 위치가 보정 제한을 2단위 넘게 벗어나면 정지한다. 정상 범위 안에서는 보정 한계로 목표를 제한하며, 경계 근처에서 이미 조금 벗어난 경우 현재 위치보다 더 범위 밖으로 움직이는 목표를 만들지 않는다. 선택된 관절에만 `Goal_Position`을 전송하며, 입력 해제 시 움직이던 관절의 실측 위치를 목표로 기록한다. 위치 목표가 지속적으로 존재하더라도 실측 위치에 재기준화하므로 이전 목표를 계속 누적하는 흐름을 방지한다.
 
-**Trade-off.** 실측 피드백을 기준으로 목표를 생성하여 네트워크 입력과 서보 추종 오차의 누적을 줄인다. 해당 방식의 위치 갱신 속도는 시리얼 읽기·쓰기 지연과 모터 하중에 의존한다. `raw_speed`는 모터 레지스터 설정이며 물리 각속도 보장값은 아니다.
+**설계상 고려할 점.** 실측 피드백을 기준으로 목표를 생성하여 네트워크 입력과 서보 추종 오차의 누적을 줄인다. 해당 방식의 위치 갱신 속도는 시리얼 읽기·쓰기 지연과 모터 하중에 의존한다. `raw_speed`는 모터 레지스터 설정이며 물리 각속도 보장값은 아니다.
 
-### Automatic return to calibration center
+### 초기 자세 자동 복귀
 
 관련 코드 · [`return_pose()`](../src/lekiwi_control_center/controller.py#L336), [`return_stall()`](../src/lekiwi_control_center/controller.py#L373)
 
@@ -210,9 +216,9 @@ q_goal = clamp(q_goal, min(q_measured, lower_bound), max(q_measured, upper_bound
 
 추종 감시는 명령 방향으로 실측 위치가 0.12단위 이상 변하면 관측 시계를 갱신한다. 일반 조그에서 목표와 현재 위치의 차이가 0.5단위 이상이고 0.5초간 충분한 진전이 없으면 정지한다. 자동 복귀는 0.3° 오차 및 1.25초 제한을 사용하며 지연 축을 단독으로 한 차례 재시도한다. 반복 지연 시 활성 목표를 제거하고 해당 관절을 기록한다.
 
-## 6. Calibration persistence and recovery
+## 6. 캘리브레이션 저장과 복구
 
-![Calibration persistence and recovery](diagrams/calibration-recovery.svg)
+![캘리브레이션과 장애 복구](diagrams/calibration-recovery.svg)
 
 관련 코드 · [`Pi.calibration()`](../src/lekiwi_control_center/device.py#L301), [`save_calibration_file()`](../src/lekiwi_control_center/calibration.py#L91)
 
@@ -220,21 +226,28 @@ q_goal = clamp(q_goal, min(q_measured, lower_bound), max(q_measured, upper_bound
 
 ```mermaid
 stateDiagram-v2
+    state "대기" as Ready
+    state "중앙 자세" as Center
+    state "범위 측정 준비" as RangeReady
+    state "범위 측정" as Sampling
+    state "저장" as Saving
+    state "복구 중" as Restoring
+    state "복구 필요" as RecoveryRequired
     [*] --> Ready
-    Ready --> Center: start / snapshot saved
-    Center --> RangeReady: middle / write homing offsets
-    RangeReady --> Sampling: ranges_start
-    Sampling --> Sampling: read encoder and extend min/max
-    Sampling --> Saving: finish / valid ranges
-    Saving --> Ready: EEPROM and JSON agree
-    Center --> Restoring: cancel / failure
-    RangeReady --> Restoring: cancel / failure
-    Sampling --> Restoring: cancel / failure
-    Saving --> Restoring: write failure
-    Restoring --> Ready: restored values verified
-    Restoring --> RecoveryRequired: mismatch or recovery failure
-    Saving --> RecoveryRequired: readback mismatch
-    RecoveryRequired --> Center: restart and explicit recovery start
+    Ready --> Center: 시작 · 이전 값 보관
+    Center --> RangeReady: 중앙 확정 · 오프셋 기록
+    RangeReady --> Sampling: 측정 시작
+    Sampling --> Sampling: 엔코더 최솟값·최댓값 갱신
+    Sampling --> Saving: 측정 완료 · 유효 범위
+    Saving --> Ready: 모터와 파일 일치
+    Center --> Restoring: 취소 또는 실패
+    RangeReady --> Restoring: 취소 또는 실패
+    Sampling --> Restoring: 취소 또는 실패
+    Saving --> Restoring: 저장 실패
+    Restoring --> Ready: 이전 값 복구 확인
+    Restoring --> RecoveryRequired: 불일치 또는 복구 실패
+    Saving --> RecoveryRequired: 읽은 값 불일치
+    RecoveryRequired --> Center: 재시작 후 명시적 복구 시작
 ```
 
 1. 시작 시 팔 토크 OFF를 확인하고 EEPROM 보정 스냅샷을 `<robot-id>.restore`에 저장한다. 기존 복구 표시가 있으면 스냅샷을 모터에 적용하고 readback을 확인한다.
@@ -244,7 +257,7 @@ stateDiagram-v2
 
 EEPROM 쓰기와 파일 교체를 하나의 원자적 연산으로 묶을 수 없으므로 `restore` 표시와 재확인 절차를 사용한다. 시작 시 보정 파일이 없거나 복구 표시가 남아 있거나 모터 기록과 일치하지 않으면 팔 조작을 잠근다. 기존 베이스 주행은 팔 보정과 별도 경로를 사용한다.
 
-## 7. Fault handling and operational observability
+## 7. 오류 처리와 장비 상태 관리
 
 | 장애 | 프로그램 동작 |
 |---|---|
