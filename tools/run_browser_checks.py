@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import threading
+from tempfile import TemporaryDirectory
 
 from websockets.sync.server import serve
 from lekiwi_control_center.controller import Controller
@@ -34,9 +35,15 @@ def main() -> None:
                 cwd=root,
                 check=True,
             )
-            subprocess.run(
-                browser + ["run-code", "--filename=tools/mobile_e2e.js"], cwd=root, check=True
-            )
+            # Playwright CLI evaluates a function expression, so remove the formatter's
+            # trailing statement terminator before handing it to the CLI.
+            source = (root / "tools/mobile_e2e.js").read_text(encoding="utf-8")
+            with TemporaryDirectory() as temporary:
+                snippet = Path(temporary) / "mobile_e2e.js"
+                snippet.write_text(source.rstrip().removesuffix(";") + "\n", encoding="utf-8")
+                subprocess.run(
+                    browser + ["run-code", f"--filename={snippet}"], cwd=root, check=True
+                )
         finally:
             subprocess.run(browser + ["close"], cwd=root, check=False)
             with control.lock:

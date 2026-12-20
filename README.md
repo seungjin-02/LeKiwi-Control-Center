@@ -1,5 +1,7 @@
 # LeKiwi Control Center
 
+[![Control center checks](https://github.com/seungjin-02/LeKiwi-Control-Center/actions/workflows/ci.yml/badge.svg)](https://github.com/seungjin-02/LeKiwi-Control-Center/actions/workflows/ci.yml)
+
 **Raspberry Pi 기반 LeKiwi 이동로봇의 모바일 제어 및 운영 진단 시스템**
 
 LeKiwi의 3륜 옴니휠 베이스와 SO-101 팔로워를 스마트폰 브라우저에서 조작한다. HTTP로 모바일 UI를 제공하고, WebSocket으로 입력 명령과 장치 상태를 교환한다. 제어센터는 명시적인 실기 연결 설정으로 시작하며, 자동화 테스트는 격리된 모의 장치로 실행한다.
